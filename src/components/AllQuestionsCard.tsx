@@ -32,8 +32,6 @@ export function AllQuestionsCard({
   expandedId,
   onToggleExpand,
   isLoading,
-  isRefreshing,
-  onRefresh,
   onScrollToAsk,
 }: AllQuestionsCardProps) {
   // Filter questions by keyword and semantic search

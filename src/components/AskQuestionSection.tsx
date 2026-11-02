@@ -43,8 +43,8 @@ export function AskQuestionSection({ onQuestionSubmitted, onClose }: AskQuestion
       setShowToast(true);
       setQuestionText("");
       onQuestionSubmitted(created);
-    } catch (err: any) {
-      setErrorMessage(err.message || "Failed to submit inquiry. Please try again.");
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to submit inquiry. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

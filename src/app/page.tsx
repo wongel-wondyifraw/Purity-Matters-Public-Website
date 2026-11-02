@@ -10,6 +10,7 @@ import { saveQuestionToLocalStorage } from "@/lib/storage";
 
 export default function HomePage() {
   const [questions, setQuestions] = useState<AnonymousQuestion[]>([]);
+  const [usingQuestionFallback, setUsingQuestionFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedQuestion, setSelectedQuestion] = useState<AnonymousQuestion | null>(null);
   const [isReaderOpen, setIsReaderOpen] = useState<boolean>(false);
@@ -17,10 +18,9 @@ export default function HomePage() {
 
   const loadQuestions = useCallback(async (silent = false) => {
     try {
-      const data = await fetchPublicWisdomQuestions();
-      if (Array.isArray(data)) {
-        setQuestions(data);
-      }
+      const result = await fetchPublicWisdomQuestions();
+      setQuestions(result.questions);
+      setUsingQuestionFallback(result.usedFallback);
     } catch (err) {
       if (!silent) {
         console.warn("Could not load public answered questions:", err);
@@ -28,7 +28,7 @@ export default function HomePage() {
     }
   }, []);
 
-  // Initial load + silent auto-poll every 12 seconds
+  // Refresh at a lower rate while visible, and once when returning from the background.
   useEffect(() => {
     loadQuestions(false);
 
@@ -36,21 +36,19 @@ export default function HomePage() {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
         loadQuestions(true);
       }
-    }, 12000);
+    }, 60000);
 
-    const handleFocus = () => {
+    const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
         loadQuestions(true);
       }
     };
 
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       clearInterval(intervalId);
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadQuestions]);
 
@@ -103,6 +101,15 @@ export default function HomePage() {
   return (
     <div id="public-website-app" className="min-h-screen flex flex-col bg-[#EBECEF]">
       <main className="flex-1">
+        {usingQuestionFallback && (
+          <div
+            id="questions-fallback-notice"
+            role="status"
+            className="mx-auto max-w-5xl px-4 pt-4 text-sm text-neutral-700"
+          >
+            We are having trouble reaching the questions service. Showing the available curated questions for now.
+          </div>
+        )}
         {/* Seamless Unified Upper Canvas with Continuous Flowing Gradient */}
         <div
           id="hero-intake-canvas"

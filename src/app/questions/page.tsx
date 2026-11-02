@@ -29,6 +29,7 @@ function QuestionsContent() {
   const initialId = initialIdParam ? parseInt(initialIdParam, 10) : null;
 
   const [questions, setQuestions] = useState<AnonymousQuestion[]>([]);
+  const [usingQuestionFallback, setUsingQuestionFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [expandedId, setExpandedId] = useState<number | null>(initialId);
@@ -38,10 +39,9 @@ function QuestionsContent() {
   const loadQuestions = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchPublicWisdomQuestions();
-      if (Array.isArray(data)) {
-        setQuestions(data);
-      }
+      const result = await fetchPublicWisdomQuestions();
+      setQuestions(result.questions);
+      setUsingQuestionFallback(result.usedFallback);
     } catch (err) {
       console.warn("Could not load public answered questions:", err);
     } finally {
@@ -150,6 +150,16 @@ function QuestionsContent() {
           </Link>
         </div>
       </header>
+
+      {usingQuestionFallback && (
+        <div
+          id="questions-fallback-notice"
+          role="status"
+          className="mx-auto w-full max-w-5xl px-4 pt-4 text-sm text-neutral-700"
+        >
+          We are having trouble reaching the questions service. Showing the available curated questions for now.
+        </div>
+      )}
 
       {/* Main Page Content */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">

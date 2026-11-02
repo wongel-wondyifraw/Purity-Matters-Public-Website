@@ -7,11 +7,32 @@ const API_BASE_URL = (
   "http://localhost:3001"
 ).replace(/\/+$/, "");
 
+// Bound network waits so a stalled connection cannot hold a page in loading state forever.
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("The request took too long. Check your connection and try again.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function submitAnonymousQuestion(
   question: string,
   category: string = "General Inquiry"
 ): Promise<AnonymousQuestion> {
-  const res = await fetch(`${API_BASE_URL}/questions`, {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/questions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -34,7 +55,7 @@ export async function submitAnonymousQuestion(
 export async function fetchPublicWisdomQuestions(
   category?: string,
   search?: string
-): Promise<AnonymousQuestion[]> {
+): Promise<{ questions: AnonymousQuestion[]; usedFallback: boolean }> {
   const params = new URLSearchParams();
   if (category && category !== "all") params.append("category", category);
   if (search && search.trim()) params.append("search", search.trim());
@@ -44,20 +65,24 @@ export async function fetchPublicWisdomQuestions(
   }`;
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-cache",
       },
-      cache: "no-store",
     });
 
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
-        return data;
+        return { questions: data, usedFallback: false };
       }
+      if (Array.isArray(data)) return { questions: [], usedFallback: false };
+      throw new Error("The questions API returned an unexpected response.");
+    }
+    if (!res.ok) {
+      throw new Error(`The questions API returned status ${res.status}.`);
     }
   } catch (err) {
     console.warn("Could not fetch questions from server, using curated wisdom questions:", err);
@@ -74,7 +99,7 @@ export async function fetchPublicWisdomQuestions(
       (q) => q.question.toLowerCase().includes(s) || (q.answer && q.answer.toLowerCase().includes(s))
     );
   }
-  return results;
+  return { questions: results, usedFallback: true };
 }
 
 export async function fetchMyQuestionsStatus(
@@ -82,7 +107,7 @@ export async function fetchMyQuestionsStatus(
 ): Promise<AnonymousQuestion[]> {
   if (!ids || ids.length === 0) return [];
 
-  const res = await fetch(`${API_BASE_URL}/questions/my-status`, {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/questions/my-status`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -90,9 +115,7 @@ export async function fetchMyQuestionsStatus(
     body: JSON.stringify({ ids }),
   });
 
-  if (!res.ok) {
-    return [];
-  }
+  if (!res.ok) throw new Error(`Failed to load question status: ${res.status}`);
 
   return res.json();
 }

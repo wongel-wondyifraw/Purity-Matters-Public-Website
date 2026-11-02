@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, Sparkles, BookOpen, Send } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Send } from "lucide-react";
 import { AnonymousQuestion } from "@/types";
 import { GoogleSearchBar } from "@/components/GoogleSearchBar";
 
