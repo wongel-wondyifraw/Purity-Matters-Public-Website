@@ -1,10 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Purity Matters | Confidential Pastoral Care & Anonymous Q&A",
+  title: {
+    default: "Purity Matters | Anonymous questions, pastoral answers",
+    template: "%s | Purity Matters",
+  },
   description:
-    "Ask anonymous questions regarding sexual purity, habit loops, guilt, and emotional healing. Receive compassionate, biblically rooted pastoral guidance in complete confidentiality.",
+    "Ask about sexual purity, habits, guilt and emotional healing without giving your name. Read answers from a pastoral care team, grounded in Scripture.",
   keywords: [
     "Purity Matters",
     "Anonymous Pastoral Counseling",
@@ -13,6 +18,18 @@ export const metadata: Metadata = {
     "Biblical Counseling",
     "Emotional Healing",
   ],
+  openGraph: {
+    title: "Purity Matters",
+    description: "Ask without giving your name. Read answers from a pastoral care team.",
+    type: "website",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#F6CE46",
 };
 
 export default function RootLayout({
@@ -21,9 +38,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="antialiased bg-[#EBECEF]">
-      <body className="min-h-screen text-[#202328] bg-[#EBECEF] font-sans selection:bg-[#F6CE46] selection:text-[#202328]">
+    <html lang="en">
+      <body className="flex min-h-dvh flex-col bg-canvas font-sans text-ink selection:bg-ink selection:text-gold">
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-full bg-ink px-5 py-3 font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        >
+          Skip to content
+        </a>
+        <SiteHeader />
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

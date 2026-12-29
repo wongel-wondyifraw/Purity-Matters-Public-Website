@@ -1,4 +1,4 @@
-import { AnonymousQuestion } from "@/types";
+import { AnonymousQuestion, QuestionStatusUpdate } from "@/types";
 import { DEFAULT_PUBLIC_QUESTIONS } from "@/lib/defaultQuestions";
 
 const API_BASE_URL = (
@@ -104,7 +104,7 @@ export async function fetchPublicWisdomQuestions(
 
 export async function fetchMyQuestionsStatus(
   ids: number[]
-): Promise<AnonymousQuestion[]> {
+): Promise<QuestionStatusUpdate[]> {
   if (!ids || ids.length === 0) return [];
 
   const res = await fetchWithTimeout(`${API_BASE_URL}/questions/my-status`, {

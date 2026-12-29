@@ -1,47 +1,34 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, Suspense, useCallback } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  Search,
-  X,
-  ChevronDown,
-  ChevronUp,
-  User,
-  CheckCircle2,
-  HelpCircle,
-  ShieldCheck,
-  Send,
-  Share2,
-  Check,
-  Sparkles,
-} from "lucide-react";
-import { AnonymousQuestion, QUESTION_CATEGORIES } from "@/types";
+import { Check, ChevronDown, LinkIcon, Search, X } from "lucide-react";
+import { AnonymousQuestion } from "@/types";
 import { fetchPublicWisdomQuestions } from "@/services/api";
 import { searchSemanticQuestions } from "@/lib/semanticSearch";
+import { AnswerBody } from "@/components/AnswerBody";
+
+const BATCH_SIZE = 30;
 
 function QuestionsContent() {
   const searchParams = useSearchParams();
-  const initialQuery = searchParams.get("q") || "";
-  const initialIdParam = searchParams.get("id");
-  const initialId = initialIdParam ? parseInt(initialIdParam, 10) : null;
+  const linkedId = Number(searchParams.get("id")) || null;
 
   const [questions, setQuestions] = useState<AnonymousQuestion[]>([]);
-  const [usingQuestionFallback, setUsingQuestionFallback] = useState(false);
-  const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [expandedId, setExpandedId] = useState<number | null>(initialId);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [query, setQuery] = useState(searchParams.get("q") || "");
+  const [category, setCategory] = useState("All");
+  const [openId, setOpenId] = useState<number | null>(linkedId);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
 
   const loadQuestions = useCallback(async () => {
-    setIsLoading(true);
     try {
       const result = await fetchPublicWisdomQuestions();
       setQuestions(result.questions);
-      setUsingQuestionFallback(result.usedFallback);
+      setUsingFallback(result.usedFallback);
     } catch (err) {
       console.warn("Could not load public answered questions:", err);
     } finally {
@@ -53,400 +40,217 @@ function QuestionsContent() {
     loadQuestions();
   }, [loadQuestions]);
 
-  // Scroll to question if initialId is present after loading
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    questions.forEach((item) => counts.set(item.category, (counts.get(item.category) || 0) + 1));
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  }, [questions]);
+
+  // Best match first while searching. Otherwise newest first, after the answer a shared link points to.
+  const results = useMemo(() => {
+    const inCategory = category === "All" ? questions : questions.filter((item) => item.category === category);
+    if (query.trim()) {
+      return searchSemanticQuestions(query, inCategory, inCategory.length).map((match) => match.question);
+    }
+    const linked = inCategory.find((item) => item.id === linkedId);
+    return linked ? [linked, ...inCategory.filter((item) => item !== linked)] : inCategory;
+  }, [questions, category, query, linkedId]);
+
+  const shown = results.slice(0, visibleCount);
+
   useEffect(() => {
-    if (initialId && !isLoading) {
-      setExpandedId(initialId);
-      const timer = setTimeout(() => {
-        const el = document.getElementById(`question-card-${initialId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      }, 300);
-      return () => clearTimeout(timer);
-    }
-  }, [initialId, isLoading]);
+    if (!linkedId || isLoading) return;
+    document.getElementById(`question-card-${linkedId}`)?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [linkedId, isLoading]);
 
-  // Filter questions with semantic search + keyword search + category filter
-  const filteredQuestions = useMemo(() => {
-    let result = [...questions];
-
-    // 1. Filter by category
-    if (selectedCategory !== "All") {
-      result = result.filter(
-        (q) => (q.category || "").toLowerCase() === selectedCategory.toLowerCase()
-      );
-    }
-
-    // 2. Filter by search query
-    const trimmed = searchQuery.trim().toLowerCase();
-    if (!trimmed) {
-      return result;
-    }
-
-    const semanticMatches = searchSemanticQuestions(searchQuery, result, 30);
-    const semanticIds = new Set(semanticMatches.map((m) => m.question.id));
-    const words = trimmed.split(/\s+/).filter((w) => w.length > 0);
-
-    return result.filter((q) => {
-      if (semanticIds.has(q.id)) return true;
-      const qLower = (q.question || "").toLowerCase();
-      const aLower = (q.answer || "").toLowerCase();
-      if (qLower.includes(trimmed) || aLower.includes(trimmed)) return true;
-      return words.some((w) => qLower.includes(w) || aLower.includes(w));
-    });
-  }, [questions, selectedCategory, searchQuery]);
-
-  const handleToggleExpand = (id: number) => {
-    setExpandedId((prev) => (prev === id ? null : id));
+  const resetView = () => {
+    setVisibleCount(BATCH_SIZE);
+    setOpenId(null);
   };
 
-  const handleCopyLink = (e: React.MouseEvent, id: number) => {
-    e.stopPropagation();
-    if (typeof window === "undefined") return;
-    const url = `${window.location.origin}/questions?id=${id}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => {
-      setCopiedId(null);
-    }, 2500);
+  const copyLink = async (id: number) => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/questions?id=${id}`);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+    } catch {
+      window.prompt("Copy this link", `${window.location.origin}/questions?id=${id}`);
+    }
   };
 
   return (
-    <div id="all-questions-page" className="min-h-screen flex flex-col bg-[#EBECEF]">
-      {/* Top Navigation Bar */}
-      <header
-        id="questions-nav-bar"
-        className="w-full bg-white/80 backdrop-blur-md border-b border-black/10 sticky top-0 z-40"
-      >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Back to Home Link */}
-          <Link
-            href="/"
-            id="nav-back-home"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#202328] hover:text-black py-2 px-3 rounded-full hover:bg-neutral-100 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Home</span>
-          </Link>
-
-          {/* Center Brand Identity */}
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#F6CE46] ring-2 ring-[#202328]/20" />
-            <span className="text-sm sm:text-base font-extrabold tracking-tight text-[#202328]">
-              Purity Matters
-            </span>
-          </div>
-
-          {/* Ask Question Quick Link */}
-          <Link
-            href="/#ask-question-section"
-            id="nav-ask-question-btn"
-            className="bg-[#202328] hover:bg-black text-[#F6CE46] text-xs font-bold px-3.5 sm:px-4 py-2 rounded-full transition-all flex items-center gap-1.5 cursor-pointer shadow-none"
-          >
-            <Send className="w-3 h-3 text-[#F6CE46]" />
-            <span className="hidden sm:inline">Ask Anonymously</span>
-            <span className="sm:hidden">Ask</span>
-          </Link>
-        </div>
-      </header>
-
-      {usingQuestionFallback && (
-        <div
-          id="questions-fallback-notice"
-          role="status"
-          className="mx-auto w-full max-w-5xl px-4 pt-4 text-sm text-neutral-700"
-        >
-          We are having trouble reaching the questions service. Showing the available curated questions for now.
-        </div>
-      )}
-
-      {/* Main Page Content */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-        {/* Page Hero Header */}
-        <section id="questions-header-section" className="text-center space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F6CE46]/25 border border-[#F6CE46]/40 text-[#202328] text-xs font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Confidential Pastoral Care & Wisdom</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-[#202328]">
-            All Answered Questions
-          </h1>
-
-          <p className="text-xs sm:text-base text-neutral-600 max-w-2xl mx-auto leading-relaxed">
-            Browse through real inquiries submitted by individuals walking the journey toward sexual purity, freedom, and emotional healing—answered with compassionate biblical counsel.
+    <main id="main" className="flex-1 pb-20">
+      <section id="questions-header-section" className="site-wrap pb-8 pt-8 sm:pt-14">
+        <h1 className="site-rise max-w-3xl text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-6xl">
+          You are not the only one asking
+        </h1>
+        <p className="site-rise mt-4 max-w-xl text-lg leading-relaxed text-ink-2" style={{ "--i": 1 } as React.CSSProperties}>
+          Real questions sent without a name, answered by our pastoral care team.
+        </p>
+        {usingFallback && (
+          <p id="questions-fallback-notice" role="status" className="mt-5 rounded-2xl bg-gold-soft px-5 py-4 text-[15px]">
+            We could not load the newest answers. These are a few from our collection.
           </p>
-        </section>
+        )}
+      </section>
 
-        {/* Search & Filtering Control Panel */}
-        <section id="questions-search-panel" className="space-y-4">
-          {/* Main Search Input */}
-          <div
-            id="questions-search-bar"
-            className="relative w-full bg-white border border-black/15 hover:border-black/30 focus-within:border-[#202328] rounded-2xl transition-all shadow-xs"
-          >
-            <div className="flex items-center px-4 sm:px-5 h-13 sm:h-14 gap-3">
-              <div className="shrink-0 text-neutral-400">
-                {searchQuery ? (
-                  <Sparkles className="w-5 h-5 text-[#202328]" />
-                ) : (
-                  <Search className="w-5 h-5 text-neutral-400" />
-                )}
-              </div>
-
-              <input
-                type="text"
-                id="search-all-questions-input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search across questions, topics, or biblical guidance..."
-                autoComplete="off"
-                spellCheck="false"
-                className="flex-1 bg-transparent text-xs sm:text-sm text-[#202328] placeholder-neutral-500 outline-none border-none ring-0 focus:ring-0 font-medium"
-              />
-
-              {searchQuery && (
-                <button
-                  type="button"
-                  id="btn-clear-questions-search"
-                  onClick={() => setSearchQuery("")}
-                  className="p-1.5 rounded-full hover:bg-neutral-100 text-neutral-500 hover:text-black transition-colors cursor-pointer"
-                  title="Clear search"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Category Filter Pills */}
-          <div
-            id="category-filter-chips"
-            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
-          >
+      <div id="questions-search-panel" className="site-wrap">
+        <div
+          id="questions-search-bar"
+          className="flex h-14 items-center gap-3 rounded-full border border-ink/25 bg-white pl-5 pr-1.5 focus-within:border-ink focus-within:ring-1 focus-within:ring-ink"
+        >
+          <Search className="size-5 shrink-0 text-ink-3" aria-hidden="true" />
+          <input
+            type="text"
+            enterKeyHint="search"
+            id="search-all-questions-input"
+            aria-label="Search answers"
+            placeholder="Search answers"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              resetView();
+            }}
+            className="h-full min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-ink-3"
+          />
+          {query && (
             <button
               type="button"
-              onClick={() => setSelectedCategory("All")}
-              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                selectedCategory === "All"
-                  ? "bg-[#202328] text-[#F6CE46]"
-                  : "bg-white text-neutral-600 hover:text-black border border-black/10"
-              }`}
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery("");
+                resetView();
+              }}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink"
             >
-              <span>All Topics</span>
+              <X className="size-5" />
             </button>
+          )}
+        </div>
 
-            {QUESTION_CATEGORIES.map((category) => {
-              const isSelected = selectedCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => setSelectedCategory(category)}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#202328] text-[#F6CE46]"
-                      : "bg-white text-neutral-600 hover:text-black border border-black/10"
-                  }`}
-                >
-                  <span>{category}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Results Summary Bar */}
-          <div
-            id="search-results-summary"
-            className="flex items-center justify-between text-xs text-neutral-500 px-1 pt-1"
-          >
-            <span>
-              Showing {filteredQuestions.length}{" "}
-              {filteredQuestions.length === 1 ? "question" : "questions"}
-              {searchQuery && (
-                <span>
-                  {" "}
-                  for &ldquo;
-                  <span className="text-[#202328] font-bold">{searchQuery}</span>
-                  &rdquo;
-                </span>
-              )}
-              {selectedCategory !== "All" && (
-                <span>
-                  {" "}
-                  in <span className="text-[#202328] font-semibold">{selectedCategory}</span>
-                </span>
-              )}
-            </span>
-
-            {(searchQuery || selectedCategory !== "All") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedCategory("All");
-                }}
-                className="text-xs text-neutral-600 hover:text-black font-semibold underline underline-offset-2 transition-colors cursor-pointer"
-              >
-                <span>Reset filters</span>
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* Questions Cards List - Easy to Read Format */}
-        <section id="questions-list-section" className="space-y-4">
-          {isLoading ? (
-            <div className="py-20 text-center text-xs text-neutral-600 flex flex-col items-center justify-center gap-3">
-              <span className="w-7 h-7 border-2 border-black/20 border-t-[#202328] rounded-full animate-spin" />
-              <span>Loading answered inquiries...</span>
-            </div>
-          ) : filteredQuestions.length === 0 ? (
-            <div
-              id="empty-questions-state"
-              className="py-14 px-6 text-center text-neutral-600 rounded-3xl bg-white border border-black/10 flex flex-col items-center justify-center shadow-none"
+        <div
+          id="category-filter-chips"
+          role="group"
+          aria-label="Topics"
+          className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0"
+        >
+          {[["All", questions.length] as [string, number], ...categories].map(([name, count]) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={category === name}
+              onClick={() => {
+                setCategory(name);
+                resetView();
+              }}
+              className="site-press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-ink/20 bg-white px-4 text-[15px] font-semibold hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
             >
-              <div className="w-12 h-12 rounded-full bg-neutral-100 flex items-center justify-center mb-3">
-                <HelpCircle className="w-6 h-6 text-neutral-400" />
-              </div>
-              <h3 className="text-base font-bold text-[#202328] mb-1">
-                No matching answered questions found
-              </h3>
-              <p className="text-xs sm:text-sm text-neutral-600 max-w-md mb-5 leading-relaxed">
-                {searchQuery
-                  ? `We could not find an answered inquiry matching "${searchQuery}". You can submit this question anonymously and our pastoral team will answer it.`
-                  : "No questions found under this topic filter."}
-              </p>
-              <Link
-                href="/#ask-question-section"
-                className="bg-[#202328] hover:bg-black text-[#F6CE46] text-xs font-semibold px-5 py-2.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 shadow-none"
-              >
-                <Send className="w-3.5 h-3.5 text-[#F6CE46]" />
-                <span>Ask your question anonymously</span>
-              </Link>
-            </div>
-          ) : (
-            filteredQuestions.map((item) => {
-              const isExpanded = expandedId === item.id;
-              const isCopied = copiedId === item.id;
+              <span>{name}</span>
+              <span className="font-medium tabular-nums opacity-75">{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
+      <section id="questions-list-section" aria-label="Answers" className="site-wrap mt-6">
+        <p id="search-results-summary" role="status" className="mb-3 text-[15px] text-ink-3">
+          {isLoading ? "Loading answers" : `${results.length} ${results.length === 1 ? "answer" : "answers"}`}
+        </p>
+
+        {!isLoading && results.length === 0 && (
+          <div id="empty-questions-state" className="site-fade rounded-3xl bg-white px-6 py-14 text-center shadow-card">
+            <h2 className="text-2xl font-bold tracking-tight">No answer matches that yet</h2>
+            <p className="mx-auto mt-2 max-w-md leading-relaxed text-ink-2">
+              Try fewer words or another topic, or send the question to our care team.
+            </p>
+            <Link
+              href="/#ask-question-section"
+              className="site-press mt-6 inline-flex min-h-12 items-center rounded-full bg-gold px-7 font-bold hover:bg-[#FFDD62]"
+            >
+              Ask a question
+            </Link>
+          </div>
+        )}
+
+        {results.length > 0 && (
+          <ul id="questions-list" className="overflow-hidden rounded-3xl bg-white shadow-card">
+            {shown.map((item) => {
+              const isOpen = openId === item.id;
               return (
-                <div
-                  key={item.id}
-                  id={`question-card-${item.id}`}
-                  className="rounded-3xl border border-black/10 hover:border-black/25 bg-white transition-all overflow-hidden shadow-xs hover:shadow-md"
-                >
-                  {/* Card Header Row (Clickable Accordion) */}
-                  <div
-                    onClick={() => handleToggleExpand(item.id)}
-                    className="p-5 sm:p-6 cursor-pointer flex items-start justify-between gap-4 select-none"
-                  >
-                    <div className="space-y-2 flex-1 min-w-0">
-                      {/* Meta Tags Row */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                          <span>Answered Inquiry</span>
-                        </div>
-
-                        {item.category && (
-                          <span className="text-[11px] font-semibold text-neutral-600 bg-neutral-100 px-2.5 py-0.5 rounded-full">
-                            {item.category}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Prominent Question Heading for Easy Reading */}
-                      <h2 className="text-base sm:text-lg font-bold text-[#202328] leading-snug">
-                        {item.question}
-                      </h2>
-                    </div>
-
-                    {/* Toggle and Share Buttons */}
-                    <div className="shrink-0 flex items-center gap-1 text-neutral-500 pt-1">
-                      <button
-                        type="button"
-                        onClick={(e) => handleCopyLink(e, item.id)}
-                        className="p-2 rounded-full hover:bg-neutral-100 text-neutral-500 hover:text-black transition-colors cursor-pointer"
-                        title="Copy direct link to question"
-                      >
-                        {isCopied ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Share2 className="w-4 h-4" />
-                        )}
-                      </button>
-
-                      <div className="p-2 rounded-full hover:bg-neutral-100 text-[#202328] transition-colors">
-                        {isExpanded ? (
-                          <ChevronUp className="w-5 h-5 text-[#202328]" />
-                        ) : (
-                          <ChevronDown className="w-5 h-5 text-[#202328]" />
-                        )}
+                <li key={item.id} id={`question-card-${item.id}`} className="border-line not-first:border-t">
+                  <h2>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`answer-${item.id}`}
+                      onClick={() => setOpenId(isOpen ? null : item.id)}
+                      className="flex w-full items-start justify-between gap-4 px-5 py-5 text-left -outline-offset-4 transition-colors hover:bg-canvas/60 sm:px-8 sm:py-6"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-ink-3">{item.category}</span>
+                        <span className="mt-1 block text-lg font-bold leading-snug tracking-tight sm:text-xl">{item.question}</span>
+                      </span>
+                      <ChevronDown
+                        className={`mt-5 size-6 shrink-0 text-ink-3 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </h2>
+                  <div id={`answer-${item.id}`} className="site-expand" data-open={isOpen}>
+                    <div>
+                      <div className="px-5 pb-6 sm:px-8 sm:pb-8">
+                        <AnswerBody question={item} />
+                        <button
+                          type="button"
+                          onClick={() => copyLink(item.id)}
+                          className="site-press mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/20 px-5 text-[15px] font-semibold hover:border-ink"
+                        >
+                          {copiedId === item.id ? <Check className="size-4 text-good" /> : <LinkIcon className="size-4" />}
+                          <span aria-live="polite">{copiedId === item.id ? "Link copied" : "Copy link"}</span>
+                        </button>
                       </div>
                     </div>
                   </div>
-
-                  {/* Expanded Answer / Guidance Container */}
-                  {isExpanded && item.answer && (
-                    <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-0 border-t border-black/[0.06] animate-in fade-in duration-200">
-                      <div className="mt-4 p-5 sm:p-7 rounded-2xl bg-[#202328] text-white space-y-4">
-                        {/* Pastoral Attribution Bar */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs border-b border-white/15 pb-3">
-                          <div className="flex items-center gap-2 font-semibold text-[#F6CE46]">
-                            <User className="w-4 h-4" />
-                            <span>
-                              {item.assignedCounselor || "Pastoral Counseling Team"}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-[11px] text-neutral-300 uppercase tracking-wider font-semibold">
-                            <ShieldCheck className="w-3.5 h-3.5 text-[#F6CE46]" />
-                            <span>Biblical Counseling & Guidance</span>
-                          </div>
-                        </div>
-
-                        {/* Pastoral Guidance Text formatted for high readability */}
-                        <div className="text-xs sm:text-sm text-neutral-100 whitespace-pre-wrap leading-relaxed font-normal">
-                          <p>{item.answer}</p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                </li>
               );
-            })
-          )}
-        </section>
+            })}
+          </ul>
+        )}
 
-        {/* Footer Callout to Ask a Question */}
-        <section
-          id="questions-footer-cta"
-          className="rounded-3xl bg-white border border-black/10 p-6 sm:p-8 text-center space-y-4 shadow-xs"
-        >
-          <div className="w-10 h-10 rounded-full bg-[#F6CE46]/30 flex items-center justify-center mx-auto text-[#202328]">
-            <Send className="w-5 h-5" />
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="text-base sm:text-lg font-bold text-[#202328]">
-              Didn&apos;t find your specific question?
-            </h3>
-            <p className="text-xs sm:text-sm text-neutral-600 max-w-lg mx-auto">
-              You can submit your question anonymously at any time. Our pastoral counseling team reviews and answers each struggle with compassion.
+        {shown.length < results.length && (
+          <div id="questions-more" className="mt-6 flex flex-col items-center gap-3">
+            <p className="text-[15px] text-ink-3 tabular-nums">
+              {shown.length} of {results.length} shown
             </p>
+            <button
+              type="button"
+              onClick={() => setVisibleCount(shown.length + BATCH_SIZE)}
+              className="site-press inline-flex min-h-12 items-center rounded-full bg-ink px-7 font-semibold text-white hover:bg-black"
+            >
+              Show more answers
+            </button>
           </div>
+        )}
+      </section>
 
-          <Link
-            href="/#ask-question-section"
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#202328] hover:bg-black text-[#F6CE46] font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
-          >
-            <span>Ask Anonymously</span>
-            <ArrowLeft className="w-4 h-4 rotate-180" />
-          </Link>
+      {results.length > 0 && (
+        <section id="questions-footer-cta" className="site-wrap mt-14">
+          <div className="site-reveal flex flex-col items-start justify-between gap-6 rounded-3xl bg-gold p-7 sm:flex-row sm:items-center sm:p-10">
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Is your question missing?</h2>
+              <p className="mt-1.5 text-lg">Send it without your name, and the care team will read it.</p>
+            </div>
+            <Link
+              href="/#ask-question-section"
+              className="site-press inline-flex min-h-13 shrink-0 items-center rounded-full bg-ink px-7 text-lg font-semibold text-white hover:bg-black"
+            >
+              Ask a question
+            </Link>
+          </div>
         </section>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
 
@@ -454,12 +258,9 @@ export default function QuestionsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#EBECEF]">
-          <div className="flex items-center gap-2.5 text-xs font-semibold text-neutral-600">
-            <span className="w-5 h-5 border-2 border-black/20 border-t-[#202328] rounded-full animate-spin" />
-            <span>Loading inquiries...</span>
-          </div>
-        </div>
+        <main id="main" className="site-wrap min-h-dvh flex-1 pt-14">
+          <p role="status" className="text-ink-3">Loading answers</p>
+        </main>
       }
     >
       <QuestionsContent />

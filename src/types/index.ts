@@ -12,6 +12,9 @@ export interface AnonymousQuestion {
   updatedAt?: string;
 }
 
+/** A question looked up by number. It carries text only once its answer is published. */
+export type QuestionStatusUpdate = Pick<AnonymousQuestion, "id" | "status"> & Partial<AnonymousQuestion>;
+
 export interface MyQuestionEntry {
   id: number;
   referenceNumber: string;

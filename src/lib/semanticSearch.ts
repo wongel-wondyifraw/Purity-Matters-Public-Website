@@ -16,27 +16,27 @@ export interface StruggleTopic {
 // Curated biblical & emotional struggle topics for quick navigation
 export const POPULAR_STRUGGLE_TOPICS: StruggleTopic[] = [
   {
-    label: "Overcoming Shame & Guilt",
+    label: "Shame and guilt",
     query: "shame guilt condemnation",
     keywords: ["shame", "guilt", "condemnation", "regret", "unworthy", "failure"],
   },
   {
-    label: "Breaking Habitual Loops & Pornography",
+    label: "Habits and pornography",
     query: "pornography addiction habits",
     keywords: ["pornography", "porn", "habit", "addiction", "compulsive", "lust", "relapse"],
   },
   {
-    label: "Restoring Emotional & Sexual Intimacy",
+    label: "Intimacy in marriage",
     query: "restore intimacy marriage",
     keywords: ["intimacy", "marriage", "relationship", "spouse", "trust", "connection"],
   },
   {
-    label: "God's Grace & Complete Forgiveness",
+    label: "God's forgiveness",
     query: "forgiveness grace repentance",
     keywords: ["forgiveness", "grace", "repentance", "mercy", "cleansed", "restored"],
   },
   {
-    label: "Building Accountability & Boundaries",
+    label: "Boundaries and accountability",
     query: "accountability boundaries help",
     keywords: ["accountability", "boundaries", "partner", "confession", "triggers"],
   },
@@ -59,7 +59,7 @@ const SYNONYMS: Record<string, string[]> = {
 function getExpandedKeywords(query: string): string[] {
   const words = query
     .toLowerCase()
-    .replace(/[^\w\s]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
     .split(/\s+/)
     .filter((w) => w.length > 1);
 

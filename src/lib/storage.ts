@@ -1,4 +1,4 @@
-import { AnonymousQuestion, MyQuestionEntry } from "@/types";
+import { AnonymousQuestion, MyQuestionEntry, QuestionStatusUpdate } from "@/types";
 
 const STORAGE_KEY = "purity_my_anonymous_questions_v1";
 
@@ -41,7 +41,7 @@ export function saveQuestionToLocalStorage(q: AnonymousQuestion): MyQuestionEntr
   }
 }
 
-export function syncCachedQuestionsWithServer(serverQuestions: AnonymousQuestion[]): MyQuestionEntry[] {
+export function syncCachedQuestionsWithServer(serverQuestions: QuestionStatusUpdate[]): MyQuestionEntry[] {
   if (typeof window === "undefined") return [];
   try {
     const existing = getCachedMyQuestions();

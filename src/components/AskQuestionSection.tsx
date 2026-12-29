@@ -1,192 +1,117 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Send, CheckCircle2, AlertCircle, X, ShieldCheck } from "lucide-react";
+import React, { useState } from "react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { AnonymousQuestion } from "@/types";
 import { submitAnonymousQuestion } from "@/services/api";
-import { saveQuestionToLocalStorage } from "@/lib/storage";
 
 interface AskQuestionSectionProps {
   onQuestionSubmitted: (created: AnonymousQuestion) => void;
-  onClose?: () => void;
 }
 
-export function AskQuestionSection({ onQuestionSubmitted, onClose }: AskQuestionSectionProps) {
-  const [questionText, setQuestionText] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showToast, setShowToast] = useState(false);
+const MIN_LENGTH = 10;
 
-  const charCount = questionText.trim().length;
-  const isValid = charCount >= 10;
+export function AskQuestionSection({ onQuestionSubmitted }: AskQuestionSectionProps) {
+  const [text, setText] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<AnonymousQuestion | null>(null);
 
-  // Auto-dismiss toast notification after 4 seconds
-  useEffect(() => {
-    if (!showToast) return;
-    const timer = setTimeout(() => {
-      setShowToast(false);
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [showToast]);
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isSending) return;
+    if (text.trim().length < MIN_LENGTH) {
+      setError(`Please write at least ${MIN_LENGTH} characters so we can understand your question.`);
+      document.getElementById("question-input")?.focus();
+      return;
+    }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isValid || isSubmitting) return;
-
-    setIsSubmitting(true);
-    setErrorMessage(null);
-
+    setIsSending(true);
+    setError(null);
     try {
-      // Direct question submission without category dropdown or case types
-      const created = await submitAnonymousQuestion(questionText.trim(), "General Inquiry");
-      saveQuestionToLocalStorage(created);
-      setShowToast(true);
-      setQuestionText("");
+      const created = await submitAnonymousQuestion(text.trim(), "General Inquiry");
+      setSent(created);
+      setText("");
       onQuestionSubmitted(created);
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to submit inquiry. Please try again.");
+      const reason = err instanceof TypeError ? "We could not reach the server." : err instanceof Error ? err.message : "";
+      setError(`Your question was not sent. ${reason} What you wrote is still here, so you can try again.`);
     } finally {
-      setIsSubmitting(false);
+      setIsSending(false);
     }
   };
 
   return (
-    <section id="ask-question-section" className="w-full flex flex-col items-center justify-center">
-      {/* Floating Toast Notification */}
-      {showToast && (
-        <div
-          id="question-received-toast"
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 max-w-sm bg-[#202328] text-white px-4 py-3.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-3"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#F6CE46]/20 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4 text-[#F6CE46]" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white">Question received!</p>
-              <p className="text-[11px] text-neutral-300">Your inquiry was submitted anonymously.</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowToast(false)}
-            className="text-neutral-300 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
-            aria-label="Close notification"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <section id="ask-question-section" className="on-night bg-night text-white">
+      <div className="site-wrap grid gap-10 py-20 sm:py-28 lg:grid-cols-[5fr_7fr] lg:gap-16">
+        <div id="ask-intro" className="site-reveal">
+          <h2 className="text-3xl font-bold leading-tight tracking-[-0.025em] sm:text-5xl">You can say it here.</h2>
+          <p className="mt-4 max-w-md text-lg leading-relaxed text-white/80">
+            Write it the way you would say it to someone you trust. It does not need to be tidy.
+          </p>
+          <p className="mt-6 max-w-md leading-relaxed text-white/80">
+            Your question and its answer can be read by anyone on this website. Please leave out names, places and anything that
+            could point to you or someone else.
+          </p>
         </div>
-      )}
 
-      {/* Screen-filling expansive question intake card */}
-      <div className="w-full max-w-4xl bg-white/98 backdrop-blur-xl border border-black/12 rounded-3xl sm:rounded-[36px] p-6 sm:p-10 md:p-12 shadow-[0_16px_50px_rgba(0,0,0,0.08)] flex flex-col min-h-[75vh] sm:min-h-[80vh] justify-between">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/[0.06] pb-6 mb-6">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-[#F6CE46] ring-2 ring-[#202328]/25" />
-              <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-[#202328]">
-                Ask Your Question Anonymously
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm md:text-base text-neutral-600 font-normal max-w-xl">
-              Can&apos;t find your struggle answered above? Submit your question in absolute confidence.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
-            <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-bold shrink-0">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>100% Anonymous</span>
-            </div>
-
-            {onClose && (
+        <div id="ask-card" className="site-reveal rounded-[28px] bg-white p-5 text-ink sm:p-8">
+          {sent ? (
+            <div id="ask-sent" role="status" className="site-fade flex min-h-80 flex-col items-start justify-center">
+              <span className="grid size-14 place-items-center rounded-full bg-gold">
+                <svg className="site-check size-7" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 12.5 10 17.5 19.5 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <h3 className="mt-5 text-2xl font-bold tracking-tight">Your question is with the care team</h3>
+              <p className="mt-2 max-w-md leading-relaxed text-ink-2">
+                Come back to this page on this device to see the answer. If other people use this device, you can remove the
+                question from it under Your questions.
+              </p>
+              <p className="mt-3 text-sm text-ink-3">Reference {sent.referenceNumber}</p>
               <button
                 type="button"
-                id="btn-close-ask-card"
-                onClick={onClose}
-                className="p-1.5 rounded-full text-neutral-400 hover:text-[#202328] hover:bg-neutral-100 transition-colors cursor-pointer"
-                title="Hide form"
+                onClick={() => setSent(null)}
+                className="site-press mt-6 inline-flex min-h-12 items-center rounded-full border border-ink/25 px-6 font-semibold hover:border-ink"
               >
-                <X className="w-5 h-5" />
+                Ask another question
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200/80 text-red-800 text-xs sm:text-sm flex items-center gap-2.5">
-            <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {/* Form - Spacious Question Writing Area */}
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col justify-between space-y-6">
-          <div className="flex-1 flex flex-col space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="question-input"
-                className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[#202328]"
-              >
-                Your Question or Struggle
-              </label>
-              <span
-                className={`text-xs font-mono ${
-                  charCount < 10
-                    ? "text-neutral-500 font-medium"
-                    : "text-emerald-700 font-bold"
-                }`}
-              >
-                {charCount} characters (min 10)
-              </span>
             </div>
-
-            <div className="relative flex-1 flex flex-col">
+          ) : (
+            <form id="ask-form" onSubmit={handleSubmit} noValidate>
+              <label htmlFor="question-input" className="text-lg font-bold">
+                Your question
+              </label>
               <textarea
                 id="question-input"
-                required
-                value={questionText}
-                onChange={(e) => setQuestionText(e.target.value)}
-                placeholder="Describe what you are struggling with, questions on sexual purity, guilt, emotional healing, or scripture guidance. You don't need to hold back—this is a safe, compassionate, and completely anonymous space..."
-                className="w-full flex-1 min-h-[260px] sm:min-h-[340px] md:min-h-[380px] bg-[#EBECEF]/40 focus:bg-white text-sm sm:text-base text-[#202328] placeholder-neutral-500 p-5 sm:p-6 rounded-2xl border border-black/20 focus:border-[#202328] focus:ring-1 focus:ring-[#202328] outline-none transition-all resize-y leading-relaxed"
+                value={text}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  if (error) setError(null);
+                }}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "ask-error" : undefined}
+                rows={8}
+                className="mt-3 block w-full resize-y rounded-2xl border border-ink/40 bg-white p-4 text-lg leading-relaxed outline-none transition-shadow focus:border-ink focus:ring-2 focus:ring-ink sm:p-5"
               />
-            </div>
-          </div>
-
-          {/* Footer Submit Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-black/[0.05]">
-            <p className="text-xs sm:text-sm text-neutral-500 text-center sm:text-left">
-              No email, name, or account required. All counseling is grounded in Scripture.
-            </p>
-
-            <button
-              type="submit"
-              disabled={!isValid || isSubmitting}
-              id="btn-submit-question"
-              className={`w-full sm:w-auto px-7 sm:px-9 py-3 sm:py-3.5 rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all shadow-xs ${
-                isValid && !isSubmitting
-                  ? "bg-[#202328] hover:bg-black text-[#F6CE46] cursor-pointer"
-                  : "bg-neutral-200 text-neutral-500 border border-neutral-300 cursor-not-allowed"
-              }`}
-            >
-              {isSubmitting ? (
-                <div className="flex items-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Submitting Privately...</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Send className="w-4 h-4 text-[#F6CE46]" />
-                  <span>Send Anonymous Question</span>
-                </div>
+              {error && (
+                <p id="ask-error" role="alert" className="site-fade mt-3 flex items-start gap-2 font-medium text-bad">
+                  <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </p>
               )}
-            </button>
-          </div>
-        </form>
+              <button
+                type="submit"
+                id="btn-submit-question"
+                aria-disabled={isSending}
+                className="site-press mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full bg-gold px-8 text-lg font-bold hover:bg-[#FFDD62] aria-disabled:opacity-70 sm:w-auto"
+              >
+                {isSending && <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />}
+                <span>{isSending ? "Sending" : "Send without my name"}</span>
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </section>
   );
