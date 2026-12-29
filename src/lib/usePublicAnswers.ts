@@ -1,23 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnonymousQuestion } from "@/types";
-import { DEFAULT_PUBLIC_QUESTIONS } from "@/lib/defaultQuestions";
 import { fetchPublicAnswers } from "@/services/api";
 
 const REFRESH_MS = 60000;
 const RETRY_MS = [2000, 4000, 8000, 15000];
-const SHOW_SAMPLES_AFTER_MS = 8000;
+const DELAYED_AFTER_MS = 8000;
 const NO_ANSWERS: AnonymousQuestion[] = [];
 
 /**
- * Loads the public answers and keeps trying until it has them. Once real answers are
- * on screen a failed refresh never replaces them. The built-in samples only appear
- * while nothing could be loaded yet, and give way as soon as the server responds.
+ * Loads the public answers and keeps trying until it has them. Once answers are on
+ * screen a failed refresh never removes them. Only real answers are ever returned:
+ * while there are none, `isDelayed` says when to tell the visitor.
  */
 export function usePublicAnswers({ keepFresh = false }: { keepFresh?: boolean } = {}) {
   const [answers, setAnswers] = useState<AnonymousQuestion[] | null>(null);
-  const [showSamples, setShowSamples] = useState(false);
+  const [isTakingLong, setIsTakingLong] = useState(false);
+  const [isTrying, setIsTrying] = useState(true);
+  const loadRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let stopped = false;
@@ -44,30 +45,36 @@ export function usePublicAnswers({ keepFresh = false }: { keepFresh?: boolean } 
         failures += 1;
       } finally {
         isRunning = false;
-        if (!stopped && !isDone) timer = setTimeout(loadIfVisible, nextInMs);
+        if (!stopped) {
+          setIsTrying(false);
+          if (!isDone) timer = setTimeout(loadIfVisible, nextInMs);
+        }
       }
+    };
+
+    const loadAgain = () => {
+      setIsTrying(true);
+      load();
     };
 
     // A hidden tab makes no requests. It catches up when the visitor returns.
     const loadIfVisible = () => {
-      if (!isDone && document.visibilityState === "visible") load();
+      if (!isDone && document.visibilityState === "visible") loadAgain();
     };
 
     load();
-    const samplesTimer = setTimeout(() => setShowSamples(true), SHOW_SAMPLES_AFTER_MS);
+    loadRef.current = loadAgain;
+    const delayTimer = setTimeout(() => setIsTakingLong(true), DELAYED_AFTER_MS);
     document.addEventListener("visibilitychange", loadIfVisible);
     return () => {
       stopped = true;
       clearTimeout(timer);
-      clearTimeout(samplesTimer);
+      clearTimeout(delayTimer);
       document.removeEventListener("visibilitychange", loadIfVisible);
     };
   }, [keepFresh]);
 
-  const usingSamples = answers === null && showSamples;
-  return {
-    questions: answers ?? (usingSamples ? DEFAULT_PUBLIC_QUESTIONS : NO_ANSWERS),
-    isLoading: answers === null && !showSamples,
-    usingSamples,
-  };
+  const tryNow = useCallback(() => loadRef.current(), []);
+  const isLoading = answers === null;
+  return { questions: answers ?? NO_ANSWERS, isLoading, isDelayed: isLoading && isTakingLong, isTrying, tryNow };
 }

@@ -7,6 +7,7 @@ import { Check, ChevronDown, LinkIcon, Search, X } from "lucide-react";
 import { usePublicAnswers } from "@/lib/usePublicAnswers";
 import { searchSemanticQuestions } from "@/lib/semanticSearch";
 import { AnswerBody } from "@/components/AnswerBody";
+import { AnswersLoading } from "@/components/AnswersLoading";
 
 const BATCH_SIZE = 30;
 
@@ -14,7 +15,7 @@ function QuestionsContent() {
   const searchParams = useSearchParams();
   const linkedId = Number(searchParams.get("id")) || null;
 
-  const { questions, isLoading, usingSamples } = usePublicAnswers();
+  const { questions, isLoading, isDelayed, isTrying, tryNow } = usePublicAnswers();
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [category, setCategory] = useState("All");
   const [openId, setOpenId] = useState<number | null>(linkedId);
@@ -42,7 +43,7 @@ function QuestionsContent() {
   useEffect(() => {
     if (!linkedId || isLoading) return;
     document.getElementById(`question-card-${linkedId}`)?.scrollIntoView({ behavior: "instant", block: "start" });
-  }, [linkedId, isLoading, usingSamples]);
+  }, [linkedId, isLoading]);
 
   const resetView = () => {
     setVisibleCount(BATCH_SIZE);
@@ -60,21 +61,7 @@ function QuestionsContent() {
   };
 
   return (
-    <main id="main" className="flex-1 pb-20">
-      <section id="questions-header-section" className="site-wrap pb-8 pt-8 sm:pt-14">
-        <h1 className="site-rise max-w-3xl text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-6xl">
-          You are not the only one asking
-        </h1>
-        <p className="site-rise mt-4 max-w-xl text-lg leading-relaxed text-ink-2" style={{ "--i": 1 } as React.CSSProperties}>
-          Real questions sent without a name, answered by our pastoral care team.
-        </p>
-        {usingSamples && (
-          <p id="questions-fallback-notice" role="status" className="mt-5 rounded-2xl bg-gold-soft px-5 py-4 text-[15px]">
-            The newest answers are taking a while to load. Here are a few from our collection while we keep trying.
-          </p>
-        )}
-      </section>
-
+    <div id="questions-content">
       <div id="questions-search-panel" className="site-wrap">
         <div
           id="questions-search-bar"
@@ -128,16 +115,20 @@ function QuestionsContent() {
               className="site-press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-ink/20 bg-white px-4 text-[15px] font-semibold hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
             >
               <span>{name}</span>
-              <span className="font-medium tabular-nums opacity-75">{count}</span>
+              {!isLoading && <span className="font-medium tabular-nums opacity-75">{count}</span>}
             </button>
           ))}
         </div>
       </div>
 
       <section id="questions-list-section" aria-label="Answers" className="site-wrap mt-6">
-        <p id="search-results-summary" role="status" className="mb-3 text-[15px] text-ink-3">
-          {isLoading ? "Loading answers" : `${results.length} ${results.length === 1 ? "answer" : "answers"}`}
-        </p>
+        {isLoading ? (
+          <AnswersLoading layout="list" isDelayed={isDelayed} isTrying={isTrying} onTryNow={tryNow} />
+        ) : (
+          <p id="search-results-summary" role="status" className="mb-3 text-[15px] text-ink-3">
+            {`${results.length} ${results.length === 1 ? "answer" : "answers"}`}
+          </p>
+        )}
 
         {!isLoading && results.length === 0 && (
           <div id="empty-questions-state" className="site-fade rounded-3xl bg-white px-6 py-14 text-center shadow-card">
@@ -155,7 +146,7 @@ function QuestionsContent() {
         )}
 
         {results.length > 0 && (
-          <ul id="questions-list" className="overflow-hidden rounded-3xl bg-white shadow-card">
+          <ul id="questions-list" className="site-fade overflow-hidden rounded-3xl bg-white shadow-card">
             {shown.map((item) => {
               const isOpen = openId === item.id;
               return (
@@ -231,20 +222,35 @@ function QuestionsContent() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }
 
 export default function QuestionsPage() {
   return (
-    <Suspense
-      fallback={
-        <main id="main" className="site-wrap min-h-dvh flex-1 pt-14">
-          <p role="status" className="text-ink-3">Loading answers</p>
-        </main>
-      }
-    >
-      <QuestionsContent />
-    </Suspense>
+    <main id="main" className="flex-1 pb-20">
+      <section id="questions-header-section" className="site-wrap pb-8 pt-8 sm:pt-14">
+        <h1 className="site-rise max-w-3xl text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-6xl">
+          You are not the only one asking
+        </h1>
+        <p className="site-rise mt-4 max-w-xl text-lg leading-relaxed text-ink-2" style={{ "--i": 1 } as React.CSSProperties}>
+          Real questions sent without a name, answered by our pastoral care team.
+        </p>
+      </section>
+
+      <Suspense
+        fallback={
+          <div id="questions-content-loading" className="site-wrap">
+            <div className="h-14 rounded-full border border-ink/25 bg-white" />
+            <div className="mt-4 h-13" />
+            <div className="mt-6">
+              <AnswersLoading layout="list" />
+            </div>
+          </div>
+        }
+      >
+        <QuestionsContent />
+      </Suspense>
+    </main>
   );
 }

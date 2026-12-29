@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Hero } from "@/components/Hero";
 import { RecentAnswers } from "@/components/RecentAnswers";
+import { AnswersLoading } from "@/components/AnswersLoading";
 import { YourQuestions } from "@/components/YourQuestions";
 import { HowItWorks } from "@/components/HowItWorks";
 import { AskQuestionSection } from "@/components/AskQuestionSection";
@@ -12,7 +13,7 @@ import { usePublicAnswers } from "@/lib/usePublicAnswers";
 import { saveQuestionToLocalStorage } from "@/lib/storage";
 
 export default function HomePage() {
-  const { questions, isLoading, usingSamples } = usePublicAnswers({ keepFresh: true });
+  const { questions, isLoading, isDelayed, isTrying, tryNow } = usePublicAnswers({ keepFresh: true });
   const [selected, setSelected] = useState<AnonymousQuestion | null>(null);
   const [sentCount, setSentCount] = useState(0);
 
@@ -31,11 +32,12 @@ export default function HomePage() {
   return (
     <main id="main" className="flex-1">
       <Hero questions={questions} onSelectQuestion={setSelected} />
-      <RecentAnswers questions={questions} isLoading={isLoading} onSelectQuestion={setSelected} />
-      {usingSamples && (
-        <p id="questions-fallback-notice" role="status" className="site-wrap mt-6 text-center text-[15px] text-ink-2">
-          The newest answers are taking a while to load. Here are a few from our collection while we keep trying.
-        </p>
+      {isLoading ? (
+        <section id="recent-answers-loading" aria-label="Recently answered" className="site-wrap">
+          <AnswersLoading layout="cards" isDelayed={isDelayed} isTrying={isTrying} onTryNow={tryNow} />
+        </section>
+      ) : (
+        <RecentAnswers questions={questions} onSelectQuestion={setSelected} />
       )}
       <YourQuestions version={sentCount} onSelectQuestion={setSelected} />
       <HowItWorks />
