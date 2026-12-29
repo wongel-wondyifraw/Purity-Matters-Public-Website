@@ -48,13 +48,16 @@ summary,
   cursor: pointer;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-ink);
-  outline-offset: 3px;
-}
+/* In the base layer, so a field that draws its own focus ring can turn this outline off. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
 
-.on-night :focus-visible {
-  outline-color: var(--color-gold);
+  .on-night :focus-visible {
+    outline-color: var(--color-gold);
+  }
 }
 
 .no-scrollbar {
@@ -79,26 +82,26 @@ summary,
   }
 }
 
+/* Yellow is the accent, not the background: the underline here, the Ask buttons and the step numbers. */
 .site-header {
-  background: var(--color-gold);
-}
-
-.site-header[data-plain="true"] {
   background: var(--color-canvas);
 }
 
-/* Slow morning light behind the opening question. */
-.hero-light {
-  position: absolute;
-  inset: -40% -10%;
-  pointer-events: none;
-  background: radial-gradient(circle 32rem at 26% 58%, rgba(255, 249, 224, 0.9), rgba(255, 249, 224, 0)),
-    radial-gradient(circle 26rem at 82% 44%, rgba(255, 238, 178, 0.75), rgba(255, 238, 178, 0));
+.hero-mark {
+  position: relative;
+  display: inline-block;
+  isolation: isolate;
 }
 
-/* The light fades out before the header so the two read as one surface. */
-.hero-sky {
-  mask-image: linear-gradient(transparent, #000 45%);
+.hero-mark::after {
+  content: "";
+  position: absolute;
+  inset: auto -0.05em 0.02em;
+  z-index: -1;
+  height: 0.26em;
+  border-radius: 99px;
+  background: var(--color-gold);
+  transform-origin: left;
 }
 
 @media (min-width: 640px) {
@@ -134,12 +137,9 @@ summary,
   }
 }
 
-@keyframes site-light {
+@keyframes site-underline {
   from {
-    transform: translate3d(-4%, -2%, 0);
-  }
-  to {
-    transform: translate3d(6%, 4%, 0) scale(1.08);
+    transform: scaleX(0);
   }
 }
 
@@ -165,8 +165,8 @@ summary,
     animation: site-fade 0.3s ease-out both;
   }
 
-  .hero-light {
-    animation: site-light 16s ease-in-out infinite alternate;
+  .hero-mark::after {
+    animation: site-underline 0.7s 0.5s var(--ease-out-soft) both;
   }
 
   .site-check path {

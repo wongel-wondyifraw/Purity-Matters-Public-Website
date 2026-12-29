@@ -65,7 +65,7 @@ export function QuestionSearch({ questions, onSelectQuestion }: QuestionSearchPr
         id="question-search-form"
         role="search"
         onSubmit={submit}
-        className="flex h-16 items-center gap-2 rounded-full bg-white pl-5 pr-2 shadow-card transition-shadow duration-300 focus-within:shadow-lift focus-within:ring-2 focus-within:ring-ink sm:pl-6"
+        className="flex h-16 items-center gap-2 rounded-full bg-white pl-5 pr-2 shadow-card ring-1 ring-ink/20 transition-shadow duration-300 focus-within:shadow-lift focus-within:ring-2 focus-within:ring-ink sm:pl-6"
       >
         <Search className="size-5 shrink-0 text-ink-3" aria-hidden="true" />
         <input

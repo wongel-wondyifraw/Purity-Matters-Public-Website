@@ -13,21 +13,17 @@ interface HeroProps {
 
 export function Hero({ questions, onSelectQuestion }: HeroProps) {
   return (
-    <section id="hero-section" className="relative bg-gold pb-44 pt-12 text-center sm:pb-52 sm:pt-20 lg:pt-24">
-      <div className="hero-sky absolute inset-0 overflow-hidden" aria-hidden="true">
-        <div className="hero-light" />
-      </div>
-
-      <div className="site-wrap relative">
+    <section id="hero-section" className="pb-12 pt-12 text-center sm:pb-16 sm:pt-20 lg:pt-24">
+      <div className="site-wrap">
         <h1
           id="hero-title"
           className="site-rise mx-auto max-w-4xl text-[2.75rem] font-bold leading-[1.02] tracking-[-0.035em] sm:text-7xl lg:text-[5.5rem]"
         >
-          What are you struggling with?
+          What are you <span className="hero-mark">struggling</span> with?
         </h1>
         <p
           id="hero-lead"
-          className="site-rise mx-auto mt-5 max-w-xl text-lg leading-relaxed text-ink sm:mt-6 sm:text-xl"
+          className="site-rise mx-auto mt-5 max-w-xl text-lg leading-relaxed text-ink-2 sm:mt-6 sm:text-xl"
           style={{ "--i": 1 } as React.CSSProperties}
         >
           Read answers from our pastoral care team, or ask your own question without giving your name.
@@ -47,7 +43,7 @@ export function Hero({ questions, onSelectQuestion }: HeroProps) {
             <li key={topic.query} className="shrink-0">
               <Link
                 href={`/questions?q=${encodeURIComponent(topic.query)}`}
-                className="site-press inline-flex min-h-11 items-center rounded-full border border-ink/25 px-4 text-[15px] font-semibold hover:border-ink hover:bg-white/50"
+                className="site-press inline-flex min-h-11 items-center rounded-full border border-ink/25 px-4 text-[15px] font-semibold hover:border-ink hover:bg-white"
               >
                 {topic.label}
               </Link>

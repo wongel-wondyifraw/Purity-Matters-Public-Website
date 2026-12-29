@@ -15,7 +15,7 @@ export function RecentAnswers({ questions, isLoading, onSelectQuestion }: Recent
   if (!isLoading && questions.length === 0) return null;
 
   return (
-    <section id="recent-answers" aria-label="Recently answered" className="site-wrap relative z-10 -mt-32 sm:-mt-36">
+    <section id="recent-answers" aria-label="Recently answered" className="site-wrap">
       <div id="recent-answers-grid" className="grid gap-4 md:grid-cols-3">
         {isLoading
           ? [0, 1, 2].map((item) => (

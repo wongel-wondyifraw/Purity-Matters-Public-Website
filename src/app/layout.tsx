@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F6CE46",
+  themeColor: "#F4F3EF",
 };
 
 export default function RootLayout({
@@ -38,7 +38,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // Browser extensions (screen recorders, translators) add attributes to <html> before React loads.
+    <html
+      lang="en"
+      suppressHydrationWarning
+    >
       <body className="flex min-h-dvh flex-col bg-canvas font-sans text-ink selection:bg-ink selection:text-gold">
         <a
           href="#main"
