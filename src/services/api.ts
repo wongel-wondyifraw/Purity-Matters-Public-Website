@@ -1,5 +1,4 @@
 import { AnonymousQuestion, QuestionStatusUpdate } from "@/types";
-import { DEFAULT_PUBLIC_QUESTIONS } from "@/lib/defaultQuestions";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ||
@@ -52,54 +51,13 @@ export async function submitAnonymousQuestion(
   return res.json();
 }
 
-export async function fetchPublicWisdomQuestions(
-  category?: string,
-  search?: string
-): Promise<{ questions: AnonymousQuestion[]; usedFallback: boolean }> {
-  const params = new URLSearchParams();
-  if (category && category !== "all") params.append("category", category);
-  if (search && search.trim()) params.append("search", search.trim());
+export async function fetchPublicAnswers(): Promise<AnonymousQuestion[]> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/questions/public`);
+  if (!res.ok) throw new Error(`The questions API returned status ${res.status}.`);
 
-  const url = `${API_BASE_URL}/questions/public${
-    params.toString() ? `?${params.toString()}` : ""
-  }`;
-
-  try {
-    const res = await fetchWithTimeout(url, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-cache",
-      },
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        return { questions: data, usedFallback: false };
-      }
-      if (Array.isArray(data)) return { questions: [], usedFallback: false };
-      throw new Error("The questions API returned an unexpected response.");
-    }
-    if (!res.ok) {
-      throw new Error(`The questions API returned status ${res.status}.`);
-    }
-  } catch (err) {
-    console.warn("Could not fetch questions from server, using curated wisdom questions:", err);
-  }
-
-  // Graceful fallback to default curated questions
-  let results = [...DEFAULT_PUBLIC_QUESTIONS];
-  if (category && category !== "all") {
-    results = results.filter((q) => q.category.toLowerCase() === category.toLowerCase());
-  }
-  if (search && search.trim()) {
-    const s = search.toLowerCase().trim();
-    results = results.filter(
-      (q) => q.question.toLowerCase().includes(s) || (q.answer && q.answer.toLowerCase().includes(s))
-    );
-  }
-  return { questions: results, usedFallback: true };
+  const data = await res.json();
+  if (!Array.isArray(data)) throw new Error("The questions API returned an unexpected response.");
+  return data;
 }
 
 export async function fetchMyQuestionsStatus(

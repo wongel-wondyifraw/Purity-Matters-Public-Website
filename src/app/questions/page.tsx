@@ -1,11 +1,10 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown, LinkIcon, Search, X } from "lucide-react";
-import { AnonymousQuestion } from "@/types";
-import { fetchPublicWisdomQuestions } from "@/services/api";
+import { usePublicAnswers } from "@/lib/usePublicAnswers";
 import { searchSemanticQuestions } from "@/lib/semanticSearch";
 import { AnswerBody } from "@/components/AnswerBody";
 
@@ -15,30 +14,12 @@ function QuestionsContent() {
   const searchParams = useSearchParams();
   const linkedId = Number(searchParams.get("id")) || null;
 
-  const [questions, setQuestions] = useState<AnonymousQuestion[]>([]);
-  const [usingFallback, setUsingFallback] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const { questions, isLoading, usingSamples } = usePublicAnswers();
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [category, setCategory] = useState("All");
   const [openId, setOpenId] = useState<number | null>(linkedId);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
-
-  const loadQuestions = useCallback(async () => {
-    try {
-      const result = await fetchPublicWisdomQuestions();
-      setQuestions(result.questions);
-      setUsingFallback(result.usedFallback);
-    } catch (err) {
-      console.warn("Could not load public answered questions:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadQuestions();
-  }, [loadQuestions]);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -61,7 +42,7 @@ function QuestionsContent() {
   useEffect(() => {
     if (!linkedId || isLoading) return;
     document.getElementById(`question-card-${linkedId}`)?.scrollIntoView({ behavior: "instant", block: "start" });
-  }, [linkedId, isLoading]);
+  }, [linkedId, isLoading, usingSamples]);
 
   const resetView = () => {
     setVisibleCount(BATCH_SIZE);
@@ -87,9 +68,9 @@ function QuestionsContent() {
         <p className="site-rise mt-4 max-w-xl text-lg leading-relaxed text-ink-2" style={{ "--i": 1 } as React.CSSProperties}>
           Real questions sent without a name, answered by our pastoral care team.
         </p>
-        {usingFallback && (
+        {usingSamples && (
           <p id="questions-fallback-notice" role="status" className="mt-5 rounded-2xl bg-gold-soft px-5 py-4 text-[15px]">
-            We could not load the newest answers. These are a few from our collection.
+            The newest answers are taking a while to load. Here are a few from our collection while we keep trying.
           </p>
         )}
       </section>
